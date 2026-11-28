@@ -122,6 +122,17 @@ public class KafkaAutoConfiguration {
         return kafkaConsumerConfig.kafkaListenerContainerFactory();
     }
 
+    // Starts listener containers in a background retry loop rather than
+    // synchronously during context refresh -- see KafkaListenerStartupResilience
+    // for why. Depends on kafkaListenerContainerFactory's setAutoStartup(false)
+    // above so Spring doesn't also try (and fail) to start them synchronously.
+    @Bean
+    @ConditionalOnMissingBean(KafkaListenerStartupResilience.class)
+    public KafkaListenerStartupResilience kafkaListenerStartupResilience(
+            org.springframework.kafka.config.KafkaListenerEndpointRegistry registry) {
+        return new KafkaListenerStartupResilience(registry);
+    }
+
     // ── Kafka Transaction Manager ─────────────────────────────────────────────
     // Registered only when api.kafka.transaction.enabled=true.
     // Enables @Transactional on service methods that publish multiple Kafka messages —

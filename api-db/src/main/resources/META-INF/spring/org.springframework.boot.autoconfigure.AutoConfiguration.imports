@@ -1,1 +1,2 @@
 com.bhagwat.scm.config.MultiTenancyAutoConfiguration
+com.bhagwat.scm.id.InventoryKeyAutoConfiguration

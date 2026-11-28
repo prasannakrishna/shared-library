@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Provisions a PostgreSQL schema for a new tenant.
@@ -91,19 +92,41 @@ public class TenantSchemaProvisioner {
         }
     }
 
+    /**
+     * Runs pending Flyway migrations for all tenants already marked PROVISIONED in the registry.
+     * Safe to call at startup — Flyway is idempotent and only executes new migrations.
+     */
+    public void migrateAll() {
+        List<String> tenants = jdbc.queryForList(
+                "SELECT tenant_id FROM public.tenant_registry WHERE service_name = ? AND status = 'PROVISIONED'",
+                String.class, serviceName);
+
+        if (tenants.isEmpty()) {
+            log.info("No provisioned tenants found for '{}', skipping migration sweep", serviceName);
+            return;
+        }
+
+        log.info("Running Flyway migration sweep for {} tenant(s) in '{}'", tenants.size(), serviceName);
+        for (String tenantId : tenants) {
+            try {
+                runFlywayMigrations(tenantId);
+            } catch (Exception e) {
+                log.error("Migration sweep failed for tenant '{}': {}", tenantId, e.getMessage(), e);
+            }
+        }
+    }
+
     private void runFlywayMigrations(String schema) {
         Flyway flyway = Flyway.configure()
                 .dataSource(rawDataSource)
                 .schemas(schema)
                 .locations(migrationsLocation)
                 .table("flyway_schema_history")
-                // For the default (public) schema, tables may already exist from
-                // Hibernate ddl-auto=update — baseline marks current state without
-                // re-running migrations. New tenant schemas run all migrations.
                 .baselineOnMigrate(true)
                 .baselineVersion("0")
                 .load();
 
+        flyway.repair();
         int applied = flyway.migrate().migrationsExecuted;
         log.info("Flyway applied {} migration(s) to schema '{}'", applied, schema);
     }

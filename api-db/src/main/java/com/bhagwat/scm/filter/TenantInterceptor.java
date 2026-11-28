@@ -12,6 +12,14 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import java.util.Base64;
 import java.util.Map;
 
+/**
+ * Resolves tenantId from the JWT Bearer token in the Authorization header.
+ * Extracts the configured claim (default: "tenantId") from the token payload.
+ *
+ * This is the runtime tenant resolution for all API calls.
+ * The tenantId in the JWT comes from Keycloak/authService which stores it
+ * from the organization table in userService.
+ */
 @Slf4j
 @RequiredArgsConstructor
 public class TenantInterceptor implements HandlerInterceptor {

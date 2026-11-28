@@ -58,16 +58,19 @@ public class TenantAwareDataSource extends AbstractRoutingDataSource {
         if (tenantId == null) {
             // No tenant context, fall back to public schema
             log.debug("No tenant context, using public schema");
-            connection.setSchema("public");
+            connection.createStatement().execute("SET search_path TO public");
             return;
         }
 
-        // Use tenantId directly as the PostgreSQL schema name.
-        // Each tenant maps to a schema with the same name (e.g. "public", "tenant1").
-        // baseSchema is the database name (from the JDBC URL) — it is NOT a schema and
-        // must not be appended, since schemas live *inside* the database.
-        log.debug("Setting schema for tenant {}: {}", tenantId, tenantId);
-        connection.setSchema(tenantId);
+        // Sanitize tenantId to prevent SQL injection (only allow alphanumeric + underscore)
+        if (!tenantId.matches("^[a-zA-Z0-9_]+$")) {
+            log.warn("Invalid tenantId format: {}, falling back to public", tenantId);
+            connection.createStatement().execute("SET search_path TO public");
+            return;
+        }
+
+        log.debug("Setting search_path for tenant: {}", tenantId);
+        connection.createStatement().execute("SET search_path TO " + tenantId + ", public");
     }
 
     /**

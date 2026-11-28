@@ -37,6 +37,15 @@ public class KafkaConsumerConfig {
         factory.setConsumerFactory(consumerFactory());
         factory.setConcurrency(kafkaProperties.getConsumer().getConcurrency());
         factory.setCommonErrorHandler(errorHandler());
+        // Containers normally auto-start synchronously during context refresh --
+        // if the broker isn't reachable at that exact moment, KafkaConsumer
+        // construction throws (ConfigException: "No resolvable bootstrap
+        // urls"), which propagates all the way up and fails the ENTIRE
+        // ApplicationContext, not just the Kafka listeners. Disabled here and
+        // started instead by KafkaListenerStartupResilience after the app is
+        // otherwise up, in a background loop that retries until the broker
+        // answers -- see that class for the full rationale.
+        factory.setAutoStartup(false);
         return factory;
     }
 
