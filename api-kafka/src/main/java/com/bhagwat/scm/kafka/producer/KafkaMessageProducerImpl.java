@@ -2,6 +2,7 @@ package com.bhagwat.scm.kafka.producer;
 
 import com.bhagwat.scm.kafka.envelope.KafkaEventEnvelope;
 import com.bhagwat.scm.kafka.exception.KafkaPublishException;
+import com.bhagwat.scm.kafka.reader.EventStamp;
 import com.bhagwat.scm.kafka.tenant.TenantContextProvider;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,6 +13,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.UUID;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -28,7 +31,7 @@ public class KafkaMessageProducerImpl implements KafkaMessageProducer {
 
     @Override
     public <T> void send(String topic, T payload) {
-        String json = serialize(payload);
+        String json = stamped(topic, serialize(payload));
         doSend(topic, null, json);
         log.info("Kafka message sent: topic={} payloadType={} tenant={}",
                 topic, payload.getClass().getSimpleName(), tenantContextProvider.getTenantId());
@@ -36,7 +39,7 @@ public class KafkaMessageProducerImpl implements KafkaMessageProducer {
 
     @Override
     public <T> void send(String topic, String key, T payload) {
-        String json = serialize(payload);
+        String json = stamped(topic, serialize(payload));
         doSend(topic, key, json);
         log.info("Kafka message sent: topic={} key={} payloadType={} tenant={}",
                 topic, key, payload.getClass().getSimpleName(), tenantContextProvider.getTenantId());
@@ -211,6 +214,11 @@ public class KafkaMessageProducerImpl implements KafkaMessageProducer {
         if (tenantId != null && !envelope.getHeaders().containsKey(TenantContextProvider.TENANT_HEADER)) {
             envelope.getHeaders().put(TenantContextProvider.TENANT_HEADER, tenantId);
         }
+    }
+
+    /** The event standard: a flat payload sent without an envelope gets an eventId, eventType and occurredAt if it has none (see {@link EventStamp}). */
+    private String stamped(String topic, String json) {
+        return EventStamp.stamp(json, UUID.randomUUID().toString(), Instant.now(), null);
     }
 
     private <T> String serialize(T payload) {

@@ -56,6 +56,30 @@ public class TenantSchemaProvisioner {
      * Idempotent — safe to call multiple times for the same tenant.
      * If already PROVISIONED, returns immediately without any DB work.
      */
+    /** Tenants known to be provisioned in this JVM (avoids a registry query per request). */
+    private final java.util.Set<String> ready = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Provisions {@code tenantId} unless already done: for on-demand provisioning, on a tenant's first request or
+     * scoped call. Cheap after the first call per tenant.
+     */
+    public void ensure(String tenantId) {
+        String schema = sanitize(tenantId);
+        if (ready.contains(schema)) return;
+        synchronized (this) {
+            if (ready.contains(schema)) return;
+            provision(schema);
+            ready.add(schema);
+        }
+    }
+
+    /** Every tenant provisioned for this service (schema names). */
+    public List<String> provisionedTenants() {
+        return jdbc.queryForList(
+                "SELECT tenant_id FROM public.tenant_registry WHERE service_name = ? AND status = 'PROVISIONED' ORDER BY tenant_id",
+                String.class, serviceName);
+    }
+
     public void provision(String tenantId) {
         String schema = sanitize(tenantId);
 
@@ -120,7 +144,7 @@ public class TenantSchemaProvisioner {
         Flyway flyway = Flyway.configure()
                 .dataSource(rawDataSource)
                 .schemas(schema)
-                .locations(migrationsLocation)
+                .locations(java.util.Arrays.stream(migrationsLocation.split(",")).map(String::trim).filter(l -> !l.isEmpty()).toArray(String[]::new))
                 .table("flyway_schema_history")
                 .baselineOnMigrate(true)
                 .baselineVersion("0")
@@ -167,11 +191,12 @@ public class TenantSchemaProvisioner {
 
     /** Only allow alphanumeric + underscore to prevent schema injection. */
     private String sanitize(String tenantId) {
-        if (tenantId == null || !tenantId.matches("^[a-zA-Z0-9_]+$")) {
+        String schema = com.bhagwat.scm.config.TenantIds.normalize(tenantId);
+        if (schema == null) {
             throw new IllegalArgumentException("Invalid tenantId '" + tenantId
-                    + "': only alphanumeric characters and underscores are allowed");
+                    + "': only letters, digits, '_' and '-' are allowed");
         }
-        return tenantId.toLowerCase();
+        return schema;
     }
 
     private String truncate(String s, int max) {

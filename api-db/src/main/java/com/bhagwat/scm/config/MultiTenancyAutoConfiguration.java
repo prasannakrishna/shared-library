@@ -2,6 +2,8 @@ package com.bhagwat.scm.config;
 
 import com.bhagwat.scm.filter.TenantInterceptor;
 import com.bhagwat.scm.multitenancy.TenantSchemaProvisioner;
+import com.bhagwat.scm.multitenancy.OrgTenantResolver;
+import com.bhagwat.scm.multitenancy.TenantMirror;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
@@ -33,8 +35,25 @@ public class MultiTenancyAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(TenantInterceptor.class)
-    public TenantInterceptor tenantInterceptor(MultiTenancyProperties properties) {
-        return new TenantInterceptor(properties);
+    public TenantInterceptor tenantInterceptor(MultiTenancyProperties properties,
+                                               TenantSchemaProvisioner provisioner,
+                                               OrgTenantResolver orgTenantResolver) {
+        return new TenantInterceptor(properties, provisioner, orgTenantResolver);
+    }
+
+    /** Org id → tenant schema (userService), for Kafka listeners, jobs and the party guard. */
+    @Bean
+    @ConditionalOnMissingBean(OrgTenantResolver.class)
+    public OrgTenantResolver orgTenantResolver(MultiTenancyProperties properties, org.springframework.core.env.Environment env) {
+        return new OrgTenantResolver(properties.getOrgDirectoryUrl(), com.bhagwat.scm.multitenancy.ServiceTokenSource.from(env));
+    }
+
+    /** Copies shared records into each party's schema, on the transaction's connection (primary DataSource). */
+    @Bean
+    @ConditionalOnMissingBean(TenantMirror.class)
+    public TenantMirror tenantMirror(@Qualifier("tenantAwareDataSource") DataSource dataSource,
+                                     TenantSchemaProvisioner provisioner) {
+        return new TenantMirror(dataSource, provisioner);
     }
 
     @Bean

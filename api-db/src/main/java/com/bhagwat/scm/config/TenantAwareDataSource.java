@@ -6,6 +6,7 @@ import org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,24 +54,23 @@ public class TenantAwareDataSource extends AbstractRoutingDataSource {
      * Set the schema based on current tenant
      */
     private void setSchemaForTenant(Connection connection) throws SQLException {
-        String tenantId = TenantContext.getTenantId();
-
-        if (tenantId == null) {
-            // No tenant context, fall back to public schema
+        String raw = TenantContext.getTenantId();
+        if (raw == null) {
+            // No tenant context: public only. Services that keep tenant tables only in tenant schemas then fail
+            // loudly ("relation does not exist") instead of touching another tenant's rows.
             log.debug("No tenant context, using public schema");
-            connection.createStatement().execute("SET search_path TO public");
+            try (Statement st = connection.createStatement()) { st.execute("SET search_path TO public"); }
             return;
         }
-
-        // Sanitize tenantId to prevent SQL injection (only allow alphanumeric + underscore)
-        if (!tenantId.matches("^[a-zA-Z0-9_]+$")) {
-            log.warn("Invalid tenantId format: {}, falling back to public", tenantId);
-            connection.createStatement().execute("SET search_path TO public");
+        // tenant-x and tenant_x are the same tenant (TenantIds); anything else cannot be a schema name
+        String schema = TenantIds.normalize(raw);
+        if (schema == null) {
+            log.warn("Invalid tenantId format: {}, falling back to public", raw);
+            try (Statement st = connection.createStatement()) { st.execute("SET search_path TO public"); }
             return;
         }
-
-        log.debug("Setting search_path for tenant: {}", tenantId);
-        connection.createStatement().execute("SET search_path TO " + tenantId + ", public");
+        log.debug("Setting search_path for tenant: {}", schema);
+        try (Statement st = connection.createStatement()) { st.execute("SET search_path TO \"" + schema + "\", public"); }
     }
 
     /**

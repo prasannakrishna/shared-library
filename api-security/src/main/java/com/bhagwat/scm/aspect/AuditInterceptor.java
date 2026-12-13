@@ -29,6 +29,9 @@ public class AuditInterceptor {
     @Autowired private AuthContext authContext;
     @Autowired private HttpServletRequest request;
     @Autowired(required = false) private RestTemplate restTemplate;
+    /** This service's own token for userService's audit endpoint (it refuses calls without one when it enforces tokens). */
+    @Autowired private org.springframework.core.env.Environment env;
+    private volatile com.bhagwat.scm.security.ServiceTokenSource tokens;
 
     @Value("${audit.service.url:http://localhost:8087/api/audit}")
     private String auditUrl;
@@ -79,6 +82,9 @@ public class AuditInterceptor {
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            if (tokens == null) tokens = com.bhagwat.scm.security.ServiceTokenSource.from(env);
+            String t = tokens.token();
+            if (t != null) headers.setBearerAuth(t);
             restTemplate.postForEntity(auditUrl, new HttpEntity<>(event, headers), Void.class);
         } catch (Exception e) {
             log.debug("Audit log send failed (non-fatal): {}", e.getMessage());

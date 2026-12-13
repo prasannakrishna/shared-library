@@ -90,6 +90,9 @@ public class DefaultDltEventHandler implements DltEventHandler {
             auditEvent.put("partition", record.partition());
             auditEvent.put("offset", record.offset());
             auditEvent.put("timestamp", Instant.now().toString());
+            // the event standard: an id that is the same if the same failure is reported again (so a consumer can de-duplicate), and when it happened
+            auditEvent.put("eventId", "dlt-" + serviceName + "-" + topic + "-" + record.partition() + "-" + record.offset());
+            auditEvent.put("occurredAt", Instant.now().toString());
             String auditJson = objectMapper.writeValueAsString(auditEvent);
             kafkaTemplate.send(AUDIT_TOPIC, serviceName + "|" + topic, auditJson);
         } catch (Exception e) {

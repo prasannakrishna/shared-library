@@ -72,6 +72,8 @@ public class KafkaConsumerConfig {
                     });
 
             DefaultErrorHandler handler = new DefaultErrorHandler(recoverer, backOff);
+            // a poison message (blank, not JSON, missing ids) can never succeed: straight to the DLT, no retry loop
+            handler.addNotRetryableExceptions(IllegalArgumentException.class);
             handler.setRetryListeners((record, ex, deliveryAttempt) ->
                     log.warn("Retry attempt {}/{} for topic={} offset={} cause={}",
                             deliveryAttempt,
@@ -84,6 +86,7 @@ public class KafkaConsumerConfig {
 
         // DLT disabled — just retry with backoff, then log and skip
         DefaultErrorHandler handler = new DefaultErrorHandler(backOff);
+        handler.addNotRetryableExceptions(IllegalArgumentException.class);
         handler.setRetryListeners((record, ex, deliveryAttempt) ->
                 log.warn("Retry attempt {}/{} for topic={} offset={} cause={}",
                         deliveryAttempt,
